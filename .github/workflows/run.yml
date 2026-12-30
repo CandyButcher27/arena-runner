@@ -1,0 +1,31 @@
+name: run
+run-name: job ${{ inputs.tag }}
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {type: string, required: true}
+      jobs: {type: string, required: true, description: JSON list of job numbers}
+      minutes: {type: string, default: "200"}
+permissions: {contents: read}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(inputs.minutes) }}
+    strategy:
+      fail-fast: false
+      max-parallel: 18
+      matrix: {k: "${{ fromJSON(inputs.jobs) }}"}
+    env: {TAG: "${{ inputs.tag }}", K: "${{ matrix.k }}", PACK_KEY: "${{ secrets.PACK_KEY }}"}
+    steps:
+      - env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
+        run: |
+          mkdir w && gh release download packs -p "$TAG.enc" -O p.enc
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PACK_KEY -in p.enc | tar xz -C w
+          rm p.enc
+      - run: |
+          mkdir -p w/out && cd w && env -u PACK_KEY bash job.sh "$K" > out/log.txt 2>&1 || echo "exit $?" >> out/log.txt
+      - if: always()
+        run: tar cz -C w/out . | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PACK_KEY -out "out-$K.enc"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "out-${{ matrix.k }}", path: "out-${{ matrix.k }}.enc", retention-days: 3, compression-level: 0}
