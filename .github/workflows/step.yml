@@ -1,0 +1,53 @@
+name: step
+on:
+  workflow_call:
+    inputs: {tag: {type: string}, r: {type: number}, p: {type: number}, jobs: {type: string}}
+permissions: {contents: read}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy: {fail-fast: false, max-parallel: 18, matrix: {k: "${{ fromJSON(inputs.jobs) }}"}}
+    env: {TAG: "${{ inputs.tag }}", R: "${{ inputs.r }}", P: "${{ inputs.p }}", K: "${{ matrix.k }}", PACK_KEY: "${{ secrets.PACK_KEY }}"}
+    steps:
+      - env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
+        run: |
+          mkdir -p w/in e && gh release download packs -p "$TAG.enc" -O p.enc
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PACK_KEY -in p.enc | tar xz -C w
+          rm p.enc
+      - uses: actions/download-artifact@v4
+        with: {pattern: "b-${{ inputs.p }}-*", path: e, merge-multiple: true}
+      - run: |
+          for f in e/*.enc; do [ -f "$f" ] || continue; openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PACK_KEY -in "$f" | tar xz -C w/in; rm "$f"; done
+          mkdir -p w/out && cd w && env -u PACK_KEY bash job.sh a "$R" "$P" "$K" > ../log.txt 2>&1 && S=0 || S=$?
+          echo "exit $S" >> ../log.txt; cp ../log.txt "out/log-a-$R-$K.txt"
+          tar cz -C out . | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PACK_KEY -out "../a-$R-$K.enc"; exit $S
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "a-${{ inputs.r }}-${{ matrix.k }}", path: "a-${{ inputs.r }}-${{ matrix.k }}.enc", retention-days: 2, compression-level: 0}
+  b:
+    needs: a
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env: {TAG: "${{ inputs.tag }}", R: "${{ inputs.r }}", P: "${{ inputs.p }}", K: "0", PACK_KEY: "${{ secrets.PACK_KEY }}"}
+    steps:
+      - env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
+        run: |
+          mkdir -p w/in e && gh release download packs -p "$TAG.enc" -O p.enc
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PACK_KEY -in p.enc | tar xz -C w
+          rm p.enc
+      - uses: actions/download-artifact@v4
+        with: {pattern: "b-${{ inputs.p }}-*", path: e, merge-multiple: true}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "a-${{ inputs.p }}-*", path: e, merge-multiple: true}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "a-${{ inputs.r }}-*", path: e, merge-multiple: true}
+      - run: |
+          for f in e/*.enc; do [ -f "$f" ] || continue; openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PACK_KEY -in "$f" | tar xz -C w/in; rm "$f"; done
+          mkdir -p w/out && cd w && env -u PACK_KEY bash job.sh b "$R" "$P" "$K" > ../log.txt 2>&1 && S=0 || S=$?
+          echo "exit $S" >> ../log.txt; cp ../log.txt "out/log-b-$R-$K.txt"
+          tar cz -C out . | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PACK_KEY -out "../b-$R-$K.enc"; exit $S
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "b-${{ inputs.r }}-0", path: "b-${{ inputs.r }}-0.enc", retention-days: 2, compression-level: 0}

@@ -1,0 +1,48 @@
+name: chain
+run-name: chain ${{ inputs.tag }}
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {type: string, required: true}
+      jobs: {type: string, required: true, description: JSON list of job numbers}
+permissions: {contents: read}
+jobs:
+  s1:
+    uses: ./.github/workflows/step.yml
+    secrets: inherit
+    with: {tag: "${{ inputs.tag }}", r: 1, p: 0, jobs: "${{ inputs.jobs }}"}
+  s2:
+    needs: s1
+    uses: ./.github/workflows/step.yml
+    secrets: inherit
+    with: {tag: "${{ inputs.tag }}", r: 2, p: 1, jobs: "${{ inputs.jobs }}"}
+  s3:
+    needs: s2
+    uses: ./.github/workflows/step.yml
+    secrets: inherit
+    with: {tag: "${{ inputs.tag }}", r: 3, p: 2, jobs: "${{ inputs.jobs }}"}
+  s4:
+    needs: s3
+    uses: ./.github/workflows/step.yml
+    secrets: inherit
+    with: {tag: "${{ inputs.tag }}", r: 4, p: 3, jobs: "${{ inputs.jobs }}"}
+  s5:
+    needs: s4
+    uses: ./.github/workflows/step.yml
+    secrets: inherit
+    with: {tag: "${{ inputs.tag }}", r: 5, p: 4, jobs: "${{ inputs.jobs }}"}
+  s6:
+    needs: s5
+    uses: ./.github/workflows/step.yml
+    secrets: inherit
+    with: {tag: "${{ inputs.tag }}", r: 6, p: 5, jobs: "${{ inputs.jobs }}"}
+  s7:
+    needs: s6
+    uses: ./.github/workflows/step.yml
+    secrets: inherit
+    with: {tag: "${{ inputs.tag }}", r: 7, p: 6, jobs: "${{ inputs.jobs }}"}
+  s8:
+    needs: s7
+    uses: ./.github/workflows/step.yml
+    secrets: inherit
+    with: {tag: "${{ inputs.tag }}", r: 8, p: 7, jobs: "${{ inputs.jobs }}"}
